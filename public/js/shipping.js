@@ -2125,7 +2125,9 @@ function importCard(el, imported, reload) {
             h("b", { class: imported.paid - imported.cost >= 0 ? "pos" : "neg" }, marginText(imported.paid - imported.cost)),
             h("span", {}, ` (Redo reported ${marginText(imported.reported)})`))
           : h("p", { class: "muted small", style: { margin: 0 } }, "Import past labels so analytics cover the whole year. Split orders are counted correctly: every box's label cost, the customer's shipping once.")),
-      go)));
+      h("div", { class: "row" },
+        h("a", { class: "btn", href: "/api/shipping/labels/export.csv", download: "" }, icon("download"), "Download all labels (CSV)"),
+        go))));
 }
 
 async function runImport(el, orders, reload) {

@@ -1095,6 +1095,54 @@ shipping.delete("/learned", async (c) => {
   return c.json({ ok: true });
 });
 
+/**
+ * Every label as a spreadsheet, to bring the shipping history across to the new app.
+ * No label images, addresses or customer names: the order, the service, the costs,
+ * what the customer paid, and the destination's state and country only.
+ */
+const LABEL_EXPORT_COLS = [
+  "id", "order_name", "order_id", "carrier", "service_name", "tracking_numbers", "boxes", "cost", "list_cost",
+  "shipping_paid", "order_total", "order_created_at", "requested_service", "item_count", "dest_state",
+  "dest_country", "scan_verified", "source", "source_ref", "status", "created_at", "voided_at",
+] as const;
+const exportCell = (v: unknown) => {
+  if (v === null || v === undefined) return "";
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const jsonList = (v: unknown): unknown[] => {
+  try {
+    const parsed = JSON.parse(String(v ?? "[]"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+shipping.get("/labels/export.csv", async (c) => {
+  requireAdmin(c);
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, order_name, order_id, carrier, service_name, tracking_numbers, packages, cost, list_cost, shipping_paid,
+            order_total, order_created_at, requested_service, item_count, dest_state, dest_country, scan_verified,
+            source, source_ref, status, created_at, voided_at
+     FROM shipments ORDER BY id`,
+  ).all<any>();
+  const lines = [LABEL_EXPORT_COLS.join(",")];
+  for (const r of results) {
+    const row: Record<string, unknown> = {
+      ...r,
+      tracking_numbers: jsonList(r.tracking_numbers).map(String).join(" "),
+      boxes: Math.max(1, jsonList(r.packages).length),
+    };
+    lines.push(LABEL_EXPORT_COLS.map((k) => exportCell(row[k])).join(","));
+  }
+  return new Response(lines.join("\n") + "\n", {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="labels-${new Date().toISOString().slice(0, 10)}.csv"`,
+    },
+  });
+});
+
 /** Import a Redo shipping export (the browser parses the CSV and sends ~40 orders per call). */
 shipping.post("/import/redo", async (c) => {
   requireAdmin(c);
